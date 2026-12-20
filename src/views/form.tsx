@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { byOrder, formView, live, matches, uid, type Kind, type Move, type Section } from '../model';
 import { put, remove, useContent } from '../store';
 import { NoteRow } from './note';
+import { Recordings } from './recordings';
 
 type Filter = 'all' | Kind;
 
@@ -22,6 +23,7 @@ export function FormPage({ id }: { id: string }) {
       <h1>{v.form.name}</h1>
       {v.form.subtitle && <p class="muted">{v.form.subtitle}</p>}
       {v.form.intro && <p class="intro">{v.form.intro}</p>}
+      <Recordings formId={v.form.id} formName={v.form.name} />
       <div class="toolbar">
         <div class="seg small">
           {(
@@ -43,6 +45,7 @@ export function FormPage({ id }: { id: string }) {
         </button>
       </div>
       {(q || filter !== 'all') && <p class="muted small">{total} notes shown</p>}
+      {v.sections.length === 0 && !editing && <p class="muted">No moves yet. Press <b>Edit moves</b> to add the form's sections and moves.</p>}
       {v.sections.map(({ section, moves }, si) => (
         <section class="sec" key={section.id}>
           <div class="sechead">

@@ -5,13 +5,28 @@ import { sample } from '../tests/fixture';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 async function fakeGitHub(page: Page, opts: { token?: string } = {}) {
-  const store = { text: JSON.stringify(sample()), sha: 'sha0', puts: 0 };
+  const store = { text: JSON.stringify(sample()), sha: 'sha0', puts: 0, files: new Map<string, Buffer>([['video/v1/0', Buffer.from('abc')], ['video/v1/1', Buffer.from('def')]]), deleted: [] as string[] };
   await page.route('https://api.github.com/**', async (route) => {
     const req = route.request();
     const auth = req.headers()['authorization'];
     if (auth !== `Bearer ${opts.token ?? 'good-key'}`) return route.fulfill({ status: 401, body: '{}' });
     const url = new URL(req.url());
     if (url.pathname.endsWith('/contents/img/test.png')) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+    const vp = url.pathname.split('/contents/')[1];
+    if (vp?.startsWith('video/')) {
+      const m = req.method();
+      if (m === 'GET' && (req.headers()['accept'] || '').includes('raw')) return store.files.has(vp) ? route.fulfill({ status: 200, contentType: 'application/octet-stream', body: store.files.get(vp)! }) : route.fulfill({ status: 404, body: '{}' });
+      if (m === 'GET') return store.files.has(vp) ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sha: 'p-' + vp }) }) : route.fulfill({ status: 404, body: '{}' });
+      if (m === 'PUT') {
+        store.files.set(vp, Buffer.from(JSON.parse(req.postData()!).content, 'base64'));
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ content: { sha: 'p-' + vp } }) });
+      }
+      if (m === 'DELETE') {
+        store.deleted.push(vp);
+        store.files.delete(vp);
+        return route.fulfill({ status: 200, body: '{}' });
+      }
+    }
     if (url.pathname.endsWith('/contents/content.json')) {
       if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sha: store.sha, content: Buffer.from(store.text).toString('base64') }) });
       if (req.method() === 'PUT') {
@@ -77,4 +92,63 @@ test('changing a note saves it to the private store', async ({ page }) => {
   await expect(page.getByText('Relax the shoulders and elbows')).toBeVisible();
   await expect.poll(() => store.text, { timeout: 8000 }).toContain('Relax the shoulders and elbows');
   await expect(page.locator('.syncdot')).toHaveText(/Saved/);
+});
+
+test('New form button makes a form and opens it', async ({ page }) => {
+  const store = await fakeGitHub(page);
+  await connect(page);
+  page.once('dialog', (d) => d.accept('Second Form'));
+  await page.getByRole('button', { name: '+ New form' }).click();
+  await expect(page.getByRole('heading', { name: 'Second Form', level: 1 })).toBeVisible();
+  await expect(page.getByText('No moves yet')).toBeVisible();
+  await expect.poll(() => store.text, { timeout: 8000 }).toContain('Second Form');
+});
+
+test('upload a video to a form, it is stored in the private store and plays back', async ({ page }) => {
+  const store = await fakeGitHub(page);
+  await connect(page);
+  await page.getByText('Test Form').click();
+  await expect(page.getByText('Old run')).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({ name: 'my form.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fake-video-bytes') });
+  await expect(page.getByRole('heading', { name: 'Save this video' })).toBeVisible();
+  await expect(page.locator('.sheet input').first()).toHaveValue('my form');
+  await page.getByRole('button', { name: 'Save video' }).click();
+  await expect(page.getByRole('heading', { name: 'Save this video' })).toHaveCount(0);
+  const uploaded = [...store.files.entries()].find(([k, v]) => k !== 'video/v1/0' && k !== 'video/v1/1');
+  expect(uploaded?.[1].toString()).toBe('fake-video-bytes');
+  await expect.poll(() => store.text, { timeout: 8000 }).toMatch(/"title": ?"my form"/);
+  await page.getByRole('button', { name: /my form/ }).click();
+  await expect(page.locator('.viewer video')).toHaveAttribute('src', /^blob:/);
+});
+
+test('an older recording in two pieces plays, and can be deleted', async ({ page }) => {
+  const store = await fakeGitHub(page);
+  await connect(page);
+  await page.getByText('Test Form').click();
+  await page.getByRole('button', { name: /Old run/ }).click();
+  await expect(page.locator('.viewer video')).toHaveAttribute('src', /^blob:/);
+  const joined = await page.locator('.viewer video').evaluate(async (v: HTMLVideoElement) => await (await fetch(v.src)).text());
+  expect(joined).toBe('abcdef');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('Old run')).toHaveCount(0);
+  await expect.poll(() => store.deleted.sort()).toEqual(['video/v1/0', 'video/v1/1']);
+});
+
+test('record with the camera, then save', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'stand-in camera only in Chromium');
+  const store = await fakeGitHub(page);
+  await connect(page);
+  await page.getByText('Test Form').click();
+  await page.getByRole('button', { name: '● Record' }).click();
+  await page.getByRole('button', { name: '● Start recording' }).click();
+  await expect(page.locator('.rectime')).toBeVisible();
+  await page.waitForTimeout(2200);
+  await page.getByRole('button', { name: '■ Stop' }).click();
+  await expect(page.getByRole('heading', { name: 'Save this video' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save video' }).click();
+  await expect(page.getByRole('heading', { name: 'Save this video' })).toHaveCount(0);
+  await expect.poll(() => store.text, { timeout: 8000 }).toContain('Test Form run');
+  const rec = JSON.parse(store.text).videos.find((v: any) => v.title === 'Test Form run');
+  expect(rec.size).toBeGreaterThan(1000);
 });

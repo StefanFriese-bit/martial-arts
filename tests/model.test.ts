@@ -64,3 +64,26 @@ describe('helpers', () => {
     expect(upgrade(null)).toEqual(emptyContent());
   });
 });
+
+import { formVideos, niceBytes, niceSeconds, totalVideoBytes, videoPartPath } from '../src/model';
+describe('recordings', () => {
+  it('lists a form\u2019s videos newest first, without deleted ones', () => {
+    const c = sample();
+    c.videos.push({ id: 'v2', u: 2, formId: 'f1', title: 'New run', date: '2024-05-01', mime: 'video/mp4', size: 10, parts: 1 });
+    c.videos.push({ id: 'v3', u: 2, formId: 'f1', title: 'Gone', date: '2024-06-01', mime: 'video/mp4', size: 10, parts: 1, del: true });
+    c.videos.push({ id: 'v4', u: 2, formId: 'other', title: 'Other form', date: '2024-07-01', mime: 'video/mp4', size: 10, parts: 1 });
+    expect(formVideos(c, 'f1').map((v) => v.id)).toEqual(['v2', 'v1']);
+    expect(totalVideoBytes(c)).toBe(26);
+  });
+  it('old saved content without videos still opens', () => {
+    const { videos, ...old } = sample() as any;
+    expect(upgrade(old).videos).toEqual([]);
+  });
+  it('formats sizes, lengths and piece paths', () => {
+    expect(niceBytes(15 * 1024 * 1024)).toBe('15.0 MB');
+    expect(niceBytes(1.5 * 1024 ** 3)).toBe('1.50 GB');
+    expect(niceSeconds(75)).toBe('1:15');
+    expect(niceSeconds(Infinity)).toBe('');
+    expect(videoPartPath('v9', 2)).toBe('video/v9/2');
+  });
+});

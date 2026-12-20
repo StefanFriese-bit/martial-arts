@@ -40,6 +40,20 @@ export interface Note extends Rec {
   image?: string; // path in the private store, e.g. img/l1-z1.jpg
   caption?: string;
 }
+/** A video of me doing a form, kept in the private store in pieces of PART_BYTES (GitHub refuses files over 100 MB). */
+export interface Video extends Rec {
+  formId: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  mime: string;
+  size: number; // bytes
+  parts: number; // video/<id>/0, video/<id>/1, …
+  seconds?: number;
+  note?: string;
+}
+export const PART_BYTES = 20 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
+export const videoPartPath = (id: string, i: number) => `video/${id}/${i}`;
 export interface Content {
   v: 1;
   forms: Form[];
@@ -47,12 +61,13 @@ export interface Content {
   moves: Move[];
   lessons: Lesson[];
   notes: Note[];
+  videos: Video[];
 }
-export type CollectionName = 'forms' | 'sections' | 'moves' | 'lessons' | 'notes';
-export const COLLECTIONS: CollectionName[] = ['forms', 'sections', 'moves', 'lessons', 'notes'];
+export type CollectionName = 'forms' | 'sections' | 'moves' | 'lessons' | 'notes' | 'videos';
+export const COLLECTIONS: CollectionName[] = ['forms', 'sections', 'moves', 'lessons', 'notes', 'videos'];
 
 export function emptyContent(): Content {
-  return { v: 1, forms: [], sections: [], moves: [], lessons: [], notes: [] };
+  return { v: 1, forms: [], sections: [], moves: [], lessons: [], notes: [], videos: [] };
 }
 
 export function upgrade(raw: any): Content {
@@ -133,4 +148,22 @@ export function matches(n: Note, q: string): boolean {
     .split(/\s+/)
     .filter(Boolean)
     .every((w) => hay.includes(w));
+}
+
+/** A form's recordings, newest first. */
+export function formVideos(c: Content, formId: string): Video[] {
+  return live(c.videos)
+    .filter((v) => v.formId === formId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.u - a.u);
+}
+export const totalVideoBytes = (c: Content) => live(c.videos).reduce((a, v) => a + v.size, 0);
+export function niceBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(n >= 100 * 1024 ** 2 ? 0 : 1)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+export function niceSeconds(s?: number): string {
+  if (!s || !isFinite(s)) return '';
+  const m = Math.floor(s / 60), r = Math.round(s % 60);
+  return `${m}:${String(r).padStart(2, '0')}`;
 }

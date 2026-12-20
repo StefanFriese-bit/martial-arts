@@ -73,3 +73,40 @@ export async function deleteFile(c: Conn, path: string, message: string, fetcher
   const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'DELETE', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify({ message, sha: cur.sha }) });
   if (!r.ok && r.status !== 404) throw new SyncError(r.status, explain(r.status));
 }
+
+/** Base64 of a piece of a file (the browser's own encoder: fast, and no huge strings built by hand). */
+export function blobToB64(b: Blob): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',', 2)[1] || '');
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(b);
+  });
+}
+
+/** Writes a binary piece; a piece already there (an earlier try that broke off) is overwritten. */
+export async function writeBinary(c: Conn, path: string, b64: string, message: string, fetcher = fetch): Promise<void> {
+  let sha: string | undefined;
+  const head = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'GET', headers: { ...headers(c), Accept: 'application/vnd.github.object+json' }, cache: 'no-store' });
+  if (head.ok) sha = (await head.json()).sha;
+  const body: Record<string, unknown> = { message, content: b64 };
+  if (sha) body.sha = sha;
+  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'PUT', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new SyncError(r.status, r.status === 422 ? 'GitHub would not take this piece of the video.' : explain(r.status));
+}
+
+export async function readBinary(c: Conn, path: string, fetcher = fetch): Promise<Blob> {
+  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { headers: { ...headers(c), Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+  if (!r.ok) throw new SyncError(r.status, explain(r.status));
+  return r.blob();
+}
+
+/** Deletes a binary piece, asking only for its id (never downloading it). Missing = already gone. */
+export async function deleteBinary(c: Conn, path: string, message: string, fetcher = fetch): Promise<void> {
+  const head = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'GET', headers: { ...headers(c), Accept: 'application/vnd.github.object+json' }, cache: 'no-store' });
+  if (head.status === 404) return;
+  if (!head.ok) throw new SyncError(head.status, explain(head.status));
+  const { sha } = await head.json();
+  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'DELETE', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify({ message, sha }) });
+  if (!r.ok && r.status !== 404) throw new SyncError(r.status, explain(r.status));
+}

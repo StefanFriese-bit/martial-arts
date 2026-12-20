@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { cachedCount, clearPictures } from '../images';
-import { live } from '../model';
+import { live, niceBytes, totalVideoBytes } from '../model';
 import { getConn, getContent, OWNER, REPO, setConn, syncNow, useContent, useSyncStatus } from '../store';
 
 function KeyForm() {
@@ -97,6 +97,17 @@ export function Settings() {
             Clear stored pictures
           </button>
         </div>
+      </section>
+      <section class="card">
+        <h2>My recordings</h2>
+        <p>
+          {live(c.videos).length} videos · {niceBytes(totalVideoBytes(c))} in the private store
+        </p>
+        {totalVideoBytes(c) > 1024 ** 3 ? (
+          <p class="err small">GitHub asks that a store stays under about 1 GB (5 GB at the most). Delete old recordings you no longer need.</p>
+        ) : (
+          <p class="muted small">GitHub asks that a store stays under about 1 GB. A recording made in the app takes about 15 MB a minute.</p>
+        )}
       </section>
       <p class="muted small">Version {__BUILD_DATE__}</p>
     </div>

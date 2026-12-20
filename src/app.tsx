@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { byOrder, live } from './model';
-import { getConn, useContent, useSyncStatus, syncNow } from './store';
+import { byOrder, live, uid } from './model';
+import { getConn, put, useContent, useSyncStatus, syncNow } from './store';
 import { FormPage } from './views/form';
 import { LessonPage, LessonsList } from './views/lessons';
 import { Settings, Connect } from './views/settings';
@@ -32,7 +32,21 @@ function FormsList() {
   const forms = byOrder(live(c.forms));
   return (
     <div class="page">
-      <h1>Forms</h1>
+      <div class="h1row">
+        <h1>Forms</h1>
+        <button
+          class="btn primary"
+          onClick={() => {
+            const name = prompt('Name of the new form')?.trim();
+            if (!name) return;
+            const id = uid('f');
+            put('forms', { id, u: 0, name, order: (forms.at(-1)?.order ?? 0) + 1 });
+            go('form/' + id);
+          }}
+        >
+          + New form
+        </button>
+      </div>
       {forms.length === 0 && <p class="muted">No forms yet.</p>}
       <div class="cards">
         {forms.map((f) => {
@@ -49,6 +63,7 @@ function FormsList() {
                 <span>{notes.length} notes</span>
                 <span>{notes.filter((n) => n.image).length} pictures</span>
                 <span>{lessons.length} lesson{lessons.length === 1 ? '' : 's'}</span>
+                <span>{live(c.videos).filter((v) => v.formId === f.id).length} recordings</span>
               </div>
             </a>
           );

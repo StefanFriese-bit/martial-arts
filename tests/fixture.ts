@@ -22,5 +22,6 @@ export function sample(): Content {
       { id: 'n2', u: 1, lessonId: 'l1', moveId: 'm1', kind: 'avoid', text: 'Do not lean forward', time: '9:00', image: 'img/test.png', caption: 'leaning' },
       { id: 'n3', u: 1, lessonId: 'l1', moveId: 'm3', kind: 'info', text: 'Weight on the back leg', time: '2:30' },
     ],
+    videos: [{ id: 'v1', u: 1, formId: 'f1', title: 'Old run', date: '2024-03-01', mime: 'video/mp4', size: 6, parts: 2, seconds: 75 }],
   };
 }
