@@ -5,7 +5,7 @@ import { sample } from '../tests/fixture';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 async function fakeGitHub(page: Page, opts: { token?: string } = {}) {
-  const store = { text: JSON.stringify(sample()), sha: 'sha0', puts: 0, files: new Map<string, Buffer>([['video/v1/0', Buffer.from('abc')], ['video/v1/1', Buffer.from('def')]]), deleted: [] as string[] };
+  const store = { text: JSON.stringify(sample()), sha: 'sha0', puts: 0, files: new Map<string, Buffer>([['video/v1/0', Buffer.from('abc')], ['video/v1/1', Buffer.from('def')], ['video/vr/0', Buffer.from('ref')]]), deleted: [] as string[] };
   await page.route('https://api.github.com/**', async (route) => {
     const req = route.request();
     const auth = req.headers()['authorization'];
@@ -55,10 +55,43 @@ test('empty app asks for the key; a wrong key is explained', async ({ page }) =>
   await expect(page.getByText(/refused/)).toBeVisible();
 });
 
+async function openPart(page: Page, part: RegExp) {
+  await page.getByRole('link', { name: /Test Form/ }).click();
+  await page.getByRole('link', { name: part }).click();
+}
+
+test('forms are a numbered list; a form has three parts', async ({ page }) => {
+  await fakeGitHub(page);
+  await connect(page);
+  await expect(page.locator('.formlist li')).toHaveText([/1\.\s*Test Form/]);
+  await expect(page.getByText('notes')).toHaveCount(0);
+  await page.getByRole('link', { name: /Test Form/ }).click();
+  await expect(page.locator('.hubtile')).toHaveCount(3);
+  await expect(page.locator('.hubtile').nth(0)).toContainText('Form recording (Taiwan)');
+  await expect(page.locator('.hubtile').nth(1)).toContainText('In-depth feedback');
+  await expect(page.locator('.hubtile').nth(2)).toContainText('My form');
+});
+
+test('Taiwan part: sections closed, open one to see its video and reference notes, play it', async ({ page }) => {
+  await fakeGitHub(page);
+  await connect(page);
+  await openPart(page, /Form recording/);
+  await expect(page.getByText('Reference: step out wide')).toHaveCount(0);
+  await page.getByRole('heading', { name: /Opening/ }).click();
+  await expect(page.getByText('Reference: step out wide')).toBeVisible();
+  await expect(page.getByText('Relax the shoulders')).toHaveCount(0);
+  await page.getByRole('button', { name: /Shown in full/ }).click();
+  await expect(page.locator('.viewer video')).toHaveAttribute('src', /^blob:/);
+});
+
 test('connect, open the form move by move, filter, search, see a picture', async ({ page }) => {
   await fakeGitHub(page);
   await connect(page);
-  await page.getByText('Test Form').click();
+  await openPart(page, /In-depth feedback/);
+  await expect(page.getByText('Do not lean forward')).toHaveCount(0);
+  await expect(page.getByText('Reference: step out wide')).toHaveCount(0);
+  await page.getByRole('heading', { name: /Opening/ }).click();
+  await page.getByRole('heading', { name: /Middle/ }).click();
   await expect(page.getByRole('heading', { name: 'Bow' })).toBeVisible();
   await expect(page.getByText('Do not lean forward')).toBeVisible();
   await page.getByRole('button', { name: '• Points' }).click();
@@ -85,7 +118,8 @@ test('lesson page lists notes in teaching order', async ({ page }) => {
 test('changing a note saves it to the private store', async ({ page }) => {
   const store = await fakeGitHub(page);
   await connect(page);
-  await page.getByText('Test Form').click();
+  await openPart(page, /In-depth feedback/);
+  await page.getByRole('heading', { name: /Opening/ }).click();
   await page.getByText('Relax the shoulders').click();
   await page.locator('.sheet textarea').fill('Relax the shoulders and elbows');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -100,6 +134,7 @@ test('New form button makes a form and opens it', async ({ page }) => {
   page.once('dialog', (d) => d.accept('Second Form'));
   await page.getByRole('button', { name: '+ New form' }).click();
   await expect(page.getByRole('heading', { name: 'Second Form', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: /In-depth feedback/ }).click();
   await expect(page.getByText('No moves yet')).toBeVisible();
   await expect.poll(() => store.text, { timeout: 8000 }).toContain('Second Form');
 });
@@ -107,14 +142,14 @@ test('New form button makes a form and opens it', async ({ page }) => {
 test('upload a video to a form, it is stored in the private store and plays back', async ({ page }) => {
   const store = await fakeGitHub(page);
   await connect(page);
-  await page.getByText('Test Form').click();
+  await openPart(page, /My form/);
   await expect(page.getByText('Old run')).toBeVisible();
   await page.locator('input[type=file]').setInputFiles({ name: 'my form.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fake-video-bytes') });
   await expect(page.getByRole('heading', { name: 'Save this video' })).toBeVisible();
   await expect(page.locator('.sheet input').first()).toHaveValue('my form');
   await page.getByRole('button', { name: 'Save video' }).click();
   await expect(page.getByRole('heading', { name: 'Save this video' })).toHaveCount(0);
-  const uploaded = [...store.files.entries()].find(([k, v]) => k !== 'video/v1/0' && k !== 'video/v1/1');
+  const uploaded = [...store.files.entries()].find(([k]) => !['video/v1/0', 'video/v1/1', 'video/vr/0'].includes(k));
   expect(uploaded?.[1].toString()).toBe('fake-video-bytes');
   await expect.poll(() => store.text, { timeout: 8000 }).toMatch(/"title": ?"my form"/);
   await page.getByRole('button', { name: /my form/ }).click();
@@ -124,7 +159,7 @@ test('upload a video to a form, it is stored in the private store and plays back
 test('an older recording in two pieces plays, and can be deleted', async ({ page }) => {
   const store = await fakeGitHub(page);
   await connect(page);
-  await page.getByText('Test Form').click();
+  await openPart(page, /My form/);
   await page.getByRole('button', { name: /Old run/ }).click();
   await expect(page.locator('.viewer video')).toHaveAttribute('src', /^blob:/);
   const joined = await page.locator('.viewer video').evaluate(async (v: HTMLVideoElement) => await (await fetch(v.src)).text());
@@ -139,7 +174,7 @@ test('record with the camera, then save', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'stand-in camera only in Chromium');
   const store = await fakeGitHub(page);
   await connect(page);
-  await page.getByText('Test Form').click();
+  await openPart(page, /My form/);
   await page.getByRole('button', { name: '● Record' }).click();
   await page.getByRole('button', { name: '● Start recording' }).click();
   await expect(page.locator('.rectime')).toBeVisible();

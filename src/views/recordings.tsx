@@ -1,14 +1,15 @@
 // "My recordings" on a form: record in the app (camera), or upload a video from the phone/Mac; play; delete.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { formVideos, niceBytes, niceSeconds, type Video } from '../model';
+import { byOrder, formVideos, live, niceBytes, niceSeconds, type Video } from '../model';
 import { getConn, useContent } from '../store';
 import { checkSize, deleteVideo, loadVideo, probeSeconds, recorderMime, RECORD_BITS, today, uploadVideo } from '../videos';
 
-function niceDate(d: string) {
+export function niceDate(d: string) {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** My own recordings of a form: for the teacher to look at, or to see my progress over time. */
 export function Recordings({ formId, formName }: { formId: string; formName: string }) {
   const c = useContent();
   const vids = formVideos(c, formId);
@@ -74,7 +75,7 @@ export function Recordings({ formId, formName }: { formId: string; formName: str
   );
 }
 
-function Recorder({ onClose, onDone }: { onClose: () => void; onDone: (b: Blob, seconds: number) => void }) {
+export function Recorder({ onClose, onDone }: { onClose: () => void; onDone: (b: Blob, seconds: number) => void }) {
   const view = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [facing, setFacing] = useState<'user' | 'environment'>('environment');
@@ -158,8 +159,11 @@ function Recorder({ onClose, onDone }: { onClose: () => void; onDone: (b: Blob, 
   );
 }
 
-function SaveSheet({ formId, formName, pending, onClose }: { formId: string; formName: string; pending: { blob: Blob; seconds?: number; name?: string }; onClose: () => void }) {
-  const [title, setTitle] = useState(pending.name || `${formName} run`);
+export function SaveSheet({ formId, formName, pending, onClose, kind = 'mine', sectionId: sec0 }: { formId: string; formName: string; pending: { blob: Blob; seconds?: number; name?: string }; onClose: () => void; kind?: 'mine' | 'reference'; sectionId?: string }) {
+  const c = useContent();
+  const sections = byOrder(live(c.sections).filter((s) => s.formId === formId));
+  const [sectionId, setSectionId] = useState(sec0 || '');
+  const [title, setTitle] = useState(pending.name || (kind === 'mine' ? `${formName} run` : 'Shown in full'));
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
   const [prog, setProg] = useState<[number, number] | null>(null);
@@ -170,7 +174,8 @@ function SaveSheet({ formId, formName, pending, onClose }: { formId: string; for
   const save = async () => {
     setErr('');
     try {
-      await uploadVideo(pending.blob, { formId, title: title.trim() || `${formName} run`, date, note: note.trim(), seconds: pending.seconds }, (d, t) => setProg([d, t]));
+      const order = 1 + Math.max(0, ...formVideos(c, formId, 'reference').filter((v) => v.sectionId === sectionId).map((v) => v.order ?? 0));
+      await uploadVideo(pending.blob, { formId, title: title.trim() || `${formName} run`, date, note: note.trim(), seconds: pending.seconds, kind, sectionId: sectionId || undefined, order }, (d, t) => setProg([d, t]));
       onClose();
     } catch (e: any) {
       setErr(e?.message || 'The upload did not finish — check the connection and try again.');
@@ -190,6 +195,17 @@ function SaveSheet({ formId, formName, pending, onClose }: { formId: string; for
           <span>Title</span>
           <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
         </label>
+        {kind === 'reference' && (
+          <label class="field">
+            <span>Section</span>
+            <select value={sectionId} onChange={(e) => setSectionId((e.target as HTMLSelectElement).value)}>
+              <option value="">— not in a section —</option>
+              {sections.map((s) => (
+                <option value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label class="field">
           <span>Date</span>
           <input type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
@@ -221,7 +237,7 @@ function SaveSheet({ formId, formName, pending, onClose }: { formId: string; for
   );
 }
 
-function Player({ v, onClose }: { v: Video; onClose: () => void }) {
+export function Player({ v, onClose }: { v: Video; onClose: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [prog, setProg] = useState<[number, number]>([0, v.parts]);
   const [err, setErr] = useState('');

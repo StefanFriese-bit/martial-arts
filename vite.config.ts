@@ -17,8 +17,8 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
       injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,woff2}'] },
       manifest: {
-        name: 'Martial arts',
-        short_name: 'Martial arts',
+        name: 'Chang Hong Martial Arts',
+        short_name: 'Chang Hong Martial Arts',
         description: 'Corrections and key points for each form, move by move, from the lessons.',
         theme_color: '#3b6da8',
         background_color: '#f7f8fa',

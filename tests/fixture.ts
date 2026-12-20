@@ -16,12 +16,17 @@ export function sample(): Content {
     lessons: [
       { id: 'l1', u: 1, formId: 'f1', date: '2024-01-10', title: 'Lesson A' },
       { id: 'l2', u: 1, formId: 'f1', date: '2024-02-10', title: 'Lesson B' },
+      { id: 'lr', u: 1, formId: 'f1', date: '2022-01-01', title: 'Reference', reference: true },
     ],
     notes: [
       { id: 'n1', u: 1, lessonId: 'l2', moveId: 'm1', kind: 'do', text: 'Relax the shoulders', time: '1:00' },
       { id: 'n2', u: 1, lessonId: 'l1', moveId: 'm1', kind: 'avoid', text: 'Do not lean forward', time: '9:00', image: 'img/test.png', caption: 'leaning' },
       { id: 'n3', u: 1, lessonId: 'l1', moveId: 'm3', kind: 'info', text: 'Weight on the back leg', time: '2:30' },
+      { id: 'n4', u: 1, lessonId: 'lr', moveId: 'm2', kind: 'do', text: 'Reference: step out wide', time: '0:10' },
     ],
-    videos: [{ id: 'v1', u: 1, formId: 'f1', title: 'Old run', date: '2024-03-01', mime: 'video/mp4', size: 6, parts: 2, seconds: 75 }],
+    videos: [
+      { id: 'v1', u: 1, formId: 'f1', title: 'Old run', date: '2024-03-01', mime: 'video/mp4', size: 6, parts: 2, seconds: 75 },
+      { id: 'vr', u: 1, formId: 'f1', title: 'Shown in full', date: '2022-01-01', mime: 'video/mp4', size: 3, parts: 1, seconds: 12, kind: 'reference', sectionId: 's1', order: 1 },
+    ],
   };
 }

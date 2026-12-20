@@ -1,29 +1,27 @@
 import { useState } from 'preact/hooks';
-import { byOrder, formView, live, matches, uid, type Kind, type Move, type Section } from '../model';
+import { byOrder, formView, isReferenceNote, live, matches, uid, type Kind, type Move, type Section } from '../model';
 import { put, remove, useContent } from '../store';
 import { NoteRow } from './note';
-import { Recordings } from './recordings';
 
 type Filter = 'all' | Kind;
 
-export function FormPage({ id }: { id: string }) {
+/** In-depth feedback: the corrections and tips from the lessons, move by move (the reference notes live under Form recording). */
+export function FeedbackPage({ id }: { id: string }) {
   const c = useContent();
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState(false);
-  const [shut, setShut] = useState<Record<string, boolean>>({});
-  const v = formView(c, id, (n) => (filter === 'all' || n.kind === filter) && matches(n, q));
+  const [opened, setOpened] = useState<Record<string, boolean>>({}); // every section starts closed
+  const v = formView(c, id, (n) => !isReferenceNote(c, n) && (filter === 'all' || n.kind === filter) && matches(n, q));
   if (!v) return <div class="page">This form was not found.</div>;
   const total = v.sections.reduce((a, s) => a + s.moves.reduce((b, m) => b + m.notes.length, 0), 0);
   return (
     <div class="page">
-      <a class="back" href="#/forms">
-        ‹ Forms
+      <a class="back" href={`#/form/${id}`}>
+        ‹ {v.form.name}
       </a>
-      <h1>{v.form.name}</h1>
-      {v.form.subtitle && <p class="muted">{v.form.subtitle}</p>}
-      {v.form.intro && <p class="intro">{v.form.intro}</p>}
-      <Recordings formId={v.form.id} formName={v.form.name} />
+      <h1>In-depth feedback</h1>
+      <p class="muted">Corrections and tips from the online lessons, move by move.</p>
       <div class="toolbar">
         <div class="seg small">
           {(
@@ -46,21 +44,27 @@ export function FormPage({ id }: { id: string }) {
       </div>
       {(q || filter !== 'all') && <p class="muted small">{total} notes shown</p>}
       {v.sections.length === 0 && !editing && <p class="muted">No moves yet. Press <b>Edit moves</b> to add the form's sections and moves.</p>}
-      {v.sections.map(({ section, moves }, si) => (
+      {v.sections.length > 0 && !editing && v.sections.every((s) => s.moves.every((m) => m.notes.length === 0)) && <p class="muted">No feedback notes yet.</p>}
+      {v.sections.map(({ section, moves }, si) => {
+        const count = moves.reduce((a, m) => a + m.notes.length, 0);
+        const searching = !!q || filter !== 'all';
+        if (!editing && count === 0) return null;
+        const isOpen = editing || searching || !!opened[section.id];
+        return (
         <section class="sec" key={section.id}>
           <div class="sechead">
             {editing ? (
               <NameEdit value={section.name} onSave={(name) => put('sections', { ...section, name })} />
             ) : (
-              <h2 onClick={() => setShut({ ...shut, [section.id]: !shut[section.id] })} class="clickable">
-                {shut[section.id] ? '▸' : '▾'} {section.name}
+              <h2 onClick={() => setOpened({ ...opened, [section.id]: !opened[section.id] })} class="clickable">
+                {isOpen ? '▾' : '▸'} {section.name} <span class="count">{count}</span>
               </h2>
             )}
             {editing && <OrderButtons list={v.sections.map((x) => x.section)} index={si} coll="sections" />}
           </div>
-          {!shut[section.id] &&
+          {isOpen &&
             moves.map(({ move, notes }, mi) =>
-              q || filter !== 'all' ? (
+              !editing ? (
                 notes.length > 0 && <MoveBlock key={move.id} move={move} notes={notes} c={c} editing={false} />
               ) : (
                 <MoveBlock key={move.id} move={move} notes={notes} c={c} editing={editing} order={<OrderButtons list={moves.map((x) => x.move)} index={mi} coll="moves" />} />
@@ -78,7 +82,8 @@ export function FormPage({ id }: { id: string }) {
             </button>
           )}
         </section>
-      ))}
+        );
+      })}
       {editing && (
         <button
           class="btn add"

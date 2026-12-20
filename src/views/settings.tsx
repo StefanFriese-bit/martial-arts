@@ -27,7 +27,7 @@ function KeyForm() {
 export function Connect() {
   return (
     <div class="page narrow">
-      <h1>Martial arts</h1>
+      <h1>Chang Hong Martial Arts</h1>
       <p>Your forms, corrections and pictures are kept in your private store, not in the app. Paste your access key once on this device to open them.</p>
       <KeyForm />
       <p class="muted small">

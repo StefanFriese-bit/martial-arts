@@ -16,7 +16,7 @@ describe('merge', () => {
     const b = emptyContent();
     b.notes.push({ id: 'nx', u: 3, lessonId: 'l1', moveId: 'm2', kind: 'do', text: 'extra' });
     const m = merge(a, b);
-    expect(m.notes).toHaveLength(4);
+    expect(m.notes).toHaveLength(5);
     const del = { ...a.notes[1], del: true, u: 10 };
     expect(merge(m, { ...emptyContent(), notes: [del] }).notes.find((n) => n.id === 'n2')!.del).toBe(true);
   });
@@ -65,7 +65,7 @@ describe('helpers', () => {
   });
 });
 
-import { formVideos, niceBytes, niceSeconds, totalVideoBytes, videoPartPath } from '../src/model';
+import { formVideos, isReferenceNote, niceBytes, niceSeconds, referenceView, totalVideoBytes, videoPartPath } from '../src/model';
 describe('recordings', () => {
   it('lists a form\u2019s videos newest first, without deleted ones', () => {
     const c = sample();
@@ -73,7 +73,8 @@ describe('recordings', () => {
     c.videos.push({ id: 'v3', u: 2, formId: 'f1', title: 'Gone', date: '2024-06-01', mime: 'video/mp4', size: 10, parts: 1, del: true });
     c.videos.push({ id: 'v4', u: 2, formId: 'other', title: 'Other form', date: '2024-07-01', mime: 'video/mp4', size: 10, parts: 1 });
     expect(formVideos(c, 'f1').map((v) => v.id)).toEqual(['v2', 'v1']);
-    expect(totalVideoBytes(c)).toBe(26);
+    expect(formVideos(c, 'f1', 'reference').map((v) => v.id)).toEqual(['vr']);
+    expect(totalVideoBytes(c)).toBe(29);
   });
   it('old saved content without videos still opens', () => {
     const { videos, ...old } = sample() as any;
@@ -85,5 +86,17 @@ describe('recordings', () => {
     expect(niceSeconds(75)).toBe('1:15');
     expect(niceSeconds(Infinity)).toBe('');
     expect(videoPartPath('v9', 2)).toBe('video/v9/2');
+  });
+});
+
+describe('form recording (reference)', () => {
+  it('shows only sections with reference videos or notes, and only reference notes', () => {
+    const c = sample();
+    const v = referenceView(c, 'f1');
+    expect(v.sections.map((s) => s.section.id)).toEqual(['s1']);
+    expect(v.sections[0].videos.map((x) => x.id)).toEqual(['vr']);
+    expect(v.sections[0].moves.flatMap((m) => m.notes.map((n) => n.id))).toEqual(['n4']);
+    expect(isReferenceNote(c, c.notes.find((n) => n.id === 'n4')!)).toBe(true);
+    expect(isReferenceNote(c, c.notes.find((n) => n.id === 'n1')!)).toBe(false);
   });
 });

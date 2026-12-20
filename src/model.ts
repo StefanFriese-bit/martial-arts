@@ -30,6 +30,8 @@ export interface Lesson extends Rec {
   title: string;
   length?: string;
   intro?: string;
+  /** The form's base reference (e.g. the Taiwan section videos): its notes show under "Form recording", not under feedback. */
+  reference?: boolean;
 }
 export interface Note extends Rec {
   lessonId: string;
@@ -50,7 +52,12 @@ export interface Video extends Rec {
   parts: number; // video/<id>/0, video/<id>/1, …
   seconds?: number;
   note?: string;
+  /** 'mine' (default): my own recording. 'reference': the form shown by a teacher, filed under a section. */
+  kind?: 'mine' | 'reference';
+  sectionId?: string;
+  order?: number; // order within its section
 }
+export type VideoKind = 'mine' | 'reference';
 export const PART_BYTES = 20 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 export const videoPartPath = (id: string, i: number) => `video/${id}/${i}`;
@@ -150,11 +157,34 @@ export function matches(n: Note, q: string): boolean {
     .every((w) => hay.includes(w));
 }
 
-/** A form's recordings, newest first. */
-export function formVideos(c: Content, formId: string): Video[] {
+/** A form's videos of one kind; my recordings newest first, reference videos in section order. */
+export function formVideos(c: Content, formId: string, kind: VideoKind = 'mine'): Video[] {
   return live(c.videos)
-    .filter((v) => v.formId === formId)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.u - a.u);
+    .filter((v) => v.formId === formId && (v.kind || 'mine') === kind)
+    .sort((a, b) => (kind === 'mine' ? b.date.localeCompare(a.date) || b.u - a.u : (a.order ?? 0) - (b.order ?? 0)));
+}
+export const isReferenceNote = (c: Content, n: Note) => !!c.lessons.find((l) => l.id === n.lessonId)?.reference;
+
+export interface ReferenceView {
+  sections: { section: Section; videos: Video[]; moves: { move: Move; notes: Note[] }[] }[];
+  loose: Video[]; // reference videos not filed under a section
+}
+/** The base recording of a form, section by section: the teacher's videos and the reference notes. */
+export function referenceView(c: Content, formId: string): ReferenceView {
+  const vids = formVideos(c, formId, 'reference');
+  const refNotes = live(c.notes).filter((n) => isReferenceNote(c, n));
+  const secs = byOrder(live(c.sections).filter((s) => s.formId === formId));
+  const sections = secs
+    .map((section) => ({
+      section,
+      videos: vids.filter((v) => v.sectionId === section.id),
+      moves: byOrder(live(c.moves).filter((m) => m.sectionId === section.id))
+        .map((move) => ({ move, notes: refNotes.filter((n) => n.moveId === move.id).sort((a, b) => startSeconds(a.time) - startSeconds(b.time)) }))
+        .filter((m) => m.notes.length > 0),
+    }))
+    .filter((s) => s.videos.length > 0 || s.moves.length > 0);
+  const secIds = new Set(secs.map((s) => s.id));
+  return { sections, loose: vids.filter((v) => !v.sectionId || !secIds.has(v.sectionId)) };
 }
 export const totalVideoBytes = (c: Content) => live(c.videos).reduce((a, v) => a + v.size, 0);
 export function niceBytes(n: number): string {

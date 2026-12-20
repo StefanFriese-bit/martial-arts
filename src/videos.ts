@@ -29,7 +29,7 @@ export function checkSize(b: Blob): string | null {
   return null;
 }
 
-export async function uploadVideo(blob: Blob, meta: { formId: string; title: string; date: string; note?: string; seconds?: number }, onProgress: (done: number, total: number) => void): Promise<Video> {
+export async function uploadVideo(blob: Blob, meta: { formId: string; title: string; date: string; note?: string; seconds?: number; kind?: 'mine' | 'reference'; sectionId?: string; order?: number }, onProgress: (done: number, total: number) => void): Promise<Video> {
   const c = getConn();
   if (!c) throw new SyncError(0, 'Connect the private store first (Settings).');
   const err = checkSize(blob);
@@ -51,7 +51,7 @@ export async function uploadVideo(blob: Blob, meta: { formId: string; title: str
     }
     onProgress(i + 1, parts);
   }
-  const v: Video = { id, u: 0, formId: meta.formId, title: meta.title, date: meta.date, mime: blob.type || 'video/mp4', size: blob.size, parts, seconds: meta.seconds, note: meta.note || undefined };
+  const v: Video = { id, u: 0, formId: meta.formId, title: meta.title, date: meta.date, mime: blob.type || 'video/mp4', size: blob.size, parts, seconds: meta.seconds, note: meta.note || undefined, ...(meta.kind === 'reference' ? { kind: 'reference' as const, sectionId: meta.sectionId, order: meta.order } : {}) };
   put('videos', v);
   return v;
 }
