@@ -3,7 +3,7 @@ import { byOrder, live, uid } from './model';
 import { getConn, put, useContent, useSyncStatus, syncNow } from './store';
 import { FeedbackPage } from './views/form';
 import { FormHub, MyFormPage, TaiwanPage } from './views/formhub';
-import { LessonPage, LessonsList } from './views/lessons';
+import { LessonPage } from './views/lessons';
 import { Settings, Connect } from './views/settings';
 
 function useRoute(): string[] {
@@ -75,11 +75,10 @@ export function App() {
   else if (route[0] === 'form' && route[1] && route[2] === 'feedback') body = <FeedbackPage id={route[1]} />;
   else if (route[0] === 'form' && route[1] && route[2] === 'mine') body = <MyFormPage id={route[1]} />;
   else if (route[0] === 'form' && route[1]) body = <FormHub id={route[1]} />;
-  else if (route[0] === 'lessons') body = <LessonsList />;
   else if (route[0] === 'lesson' && route[1]) body = <LessonPage id={route[1]} />;
   else if (route[0] === 'settings') body = <Settings />;
   else body = <FormsList />;
-  const tab = route[0] === 'lesson' ? 'lessons' : route[0] === 'form' ? 'forms' : route[0];
+  const tab = route[0] === 'lesson' || route[0] === 'form' ? 'forms' : route[0];
   return (
     <div class="shell">
       <header class="top">
@@ -90,9 +89,6 @@ export function App() {
       <nav class="tabs">
         <a class={tab === 'forms' ? 'on' : ''} href="#/forms">
           Forms
-        </a>
-        <a class={tab === 'lessons' ? 'on' : ''} href="#/lessons">
-          Lessons
         </a>
         <a class={tab === 'settings' ? 'on' : ''} href="#/settings">
           Settings

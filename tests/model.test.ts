@@ -100,3 +100,14 @@ describe('form recording (reference)', () => {
     expect(isReferenceNote(c, c.notes.find((n) => n.id === 'n1')!)).toBe(false);
   });
 });
+
+describe('reference video order', () => {
+  it('keeps the upload order, and falls back to the number in the title', () => {
+    const c = sample();
+    const mk = (id: string, title: string, order: number, u: number) => ({ id, u, formId: 'f2', title, date: '2026-12-20', mime: 'video/mp4', size: 1, parts: 1, kind: 'reference' as const, order });
+    c.videos.push(mk('a', '3.1. Moves 4-5', 1, 5), mk('b', '10. End', 1, 6), mk('c', '1. Moves 1-3', 1, 9), mk('d', '2. Flow', 1, 2));
+    expect(formVideos(c, 'f2', 'reference').map((v) => v.title)).toEqual(['1. Moves 1-3', '2. Flow', '3.1. Moves 4-5', '10. End']);
+    c.videos.push(mk('e', 'Zz later upload', 2, 1));
+    expect(formVideos(c, 'f2', 'reference').at(-1)!.title).toBe('Zz later upload');
+  });
+});

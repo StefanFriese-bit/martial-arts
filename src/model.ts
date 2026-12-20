@@ -161,7 +161,7 @@ export function matches(n: Note, q: string): boolean {
 export function formVideos(c: Content, formId: string, kind: VideoKind = 'mine'): Video[] {
   return live(c.videos)
     .filter((v) => v.formId === formId && (v.kind || 'mine') === kind)
-    .sort((a, b) => (kind === 'mine' ? b.date.localeCompare(a.date) || b.u - a.u : (a.order ?? 0) - (b.order ?? 0)));
+    .sort((a, b) => (kind === 'mine' ? b.date.localeCompare(a.date) || b.u - a.u : (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title, undefined, { numeric: true }) || a.u - b.u));
 }
 export const isReferenceNote = (c: Content, n: Note) => !!c.lessons.find((l) => l.id === n.lessonId)?.reference;
 

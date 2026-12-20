@@ -152,7 +152,7 @@ export function TaiwanPage({ id }: { id: string }) {
       {v.loose.length > 0 && (
         <section class="sec">
           <div class="sechead">
-            <h2>Other videos</h2>
+            <h2>{v.sections.length ? 'Other videos' : 'Videos'}</h2>
           </div>
           <div class="vids">
             {v.loose.map((x) => (

@@ -110,8 +110,8 @@ test('connect, open the form move by move, filter, search, see a picture', async
 test('lesson page lists notes in teaching order', async ({ page }) => {
   await fakeGitHub(page);
   await connect(page);
-  await page.getByRole('link', { name: 'Lessons', exact: true }).click();
-  await page.getByText('Lesson A').click();
+  await expect(page.getByRole('link', { name: 'Lessons', exact: true })).toHaveCount(0); // tab removed (Stefan 20/12)
+  await page.goto('./#/lesson/l1');
   await expect(page.locator('.notetext')).toHaveText(['Weight on the back leg', 'Do not lean forward']);
 });
 
@@ -186,4 +186,23 @@ test('record with the camera, then save', async ({ page, browserName }) => {
   await expect.poll(() => store.text, { timeout: 8000 }).toContain('Test Form run');
   const rec = JSON.parse(store.text).videos.find((v: any) => v.title === 'Test Form run');
   expect(rec.size).toBeGreaterThan(1000);
+});
+
+test('videos added to a form without sections are listed one under the other, in order', async ({ page }) => {
+  const store = await fakeGitHub(page);
+  await connect(page);
+  page.once('dialog', (d) => d.accept('No Sections Form'));
+  await page.getByRole('button', { name: '+ New form' }).click();
+  await page.getByRole('link', { name: /Form recording/ }).click();
+  for (const name of ['1. First part', '2. Second part']) {
+    await page.locator('input[type=file]').setInputFiles({ name: name + '.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x' + name) });
+    await page.getByRole('button', { name: 'Save video' }).click();
+    await expect(page.getByRole('heading', { name: 'Save this video' })).toHaveCount(0);
+  }
+  const btns = page.locator('.vidbtn');
+  await expect(btns).toHaveText([/1\. First part/, /2\. Second part/]);
+  const [a, b] = [await btns.nth(0).boundingBox(), await btns.nth(1).boundingBox()];
+  expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1); // below, not beside
+  expect(Math.abs(a!.x - b!.x)).toBeLessThan(2);
+  await expect.poll(() => JSON.parse(store.text).videos.filter((v: any) => v.kind === 'reference' && v.title.includes('part')).map((v: any) => v.order).sort(), { timeout: 8000 }).toEqual([1, 2]);
 });

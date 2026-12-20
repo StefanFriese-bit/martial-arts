@@ -174,7 +174,7 @@ export function SaveSheet({ formId, formName, pending, onClose, kind = 'mine', s
   const save = async () => {
     setErr('');
     try {
-      const order = 1 + Math.max(0, ...formVideos(c, formId, 'reference').filter((v) => v.sectionId === sectionId).map((v) => v.order ?? 0));
+      const order = 1 + Math.max(0, ...formVideos(c, formId, 'reference').filter((v) => (v.sectionId || '') === (sectionId || '')).map((v) => v.order ?? 0));
       await uploadVideo(pending.blob, { formId, title: title.trim() || `${formName} run`, date, note: note.trim(), seconds: pending.seconds, kind, sectionId: sectionId || undefined, order }, (d, t) => setProg([d, t]));
       onClose();
     } catch (e: any) {

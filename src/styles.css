@@ -132,8 +132,9 @@ a.chip { background: var(--accent-weak); color: var(--accent-text); }
 .chev { color: var(--faint); font-size: 24px; }
 /* Taiwan page */
 .refsec { padding-top: 4px; }
-.vids { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
-.vidbtn { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px 12px 6px 6px; font: 600 14px var(--sans); color: var(--ink); cursor: pointer; }
+.vids { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+.vidbtn { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 7px 12px 7px 7px; font: 600 14.5px var(--sans); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.vidbtn .play { flex: none; }
 .vidbtn:hover { border-color: var(--accent-line); }
 /* Forms list */
 .formlist { list-style: none; padding: 0; margin: 12px 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }

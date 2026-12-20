@@ -47,8 +47,8 @@ export function LessonPage({ id }: { id: string }) {
   const form = c.forms.find((f) => f.id === l.formId);
   return (
     <div class="page">
-      <a class="back" href="#/lessons">
-        ‹ Lessons
+      <a class="back" href={`#/form/${l.formId}`}>
+        ‹ {c.forms.find((f) => f.id === l.formId)?.name || 'Back'}
       </a>
       <h1>{l.title}</h1>
       <p class="muted">
