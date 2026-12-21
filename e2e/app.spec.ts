@@ -1,6 +1,38 @@
 // The whole app against a stand-in GitHub (made-up content; nothing real leaves or enters).
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { sample } from '../tests/fixture';
+
+// Makes a real, heavy 1080p clip (noise picture + a tone, 4 s, ~12 Mbit/s) inside the browser, as a phone camera would.
+const MB_CJS = readFileSync(new URL('../node_modules/mediabunny/dist/bundles/mediabunny.cjs', import.meta.url), 'utf8');
+async function heavyClip(page: Page): Promise<Buffer> {
+  await page.addScriptTag({ content: `(function(){var module={exports:{}};var exports=module.exports;${MB_CJS};window.MB=module.exports;})();` });
+  const b64 = await page.evaluate(async () => {
+    const M = (window as any).MB;
+    const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
+    const canvas = new OffscreenCanvas(1920, 1080);
+    const ctx = canvas.getContext('2d')!;
+    const vs = new M.CanvasSource(canvas, { codec: 'avc', bitrate: 12_000_000 });
+    const as = new M.AudioBufferSource({ codec: 'aac', bitrate: 128_000 });
+    output.addVideoTrack(vs, { frameRate: 30 });
+    output.addAudioTrack(as);
+    await output.start();
+    const img = ctx.createImageData(1920, 1080);
+    for (let f = 0; f < 120; f++) {
+      for (let i = 0; i < img.data.length; i += 4) { const x = (Math.random() * 255) | 0; img.data[i] = x; img.data[i + 1] = (x + f * 3) & 255; img.data[i + 2] = 255 - x; img.data[i + 3] = 255; }
+      ctx.putImageData(img, 0, 0);
+      await vs.add(f / 30, 1 / 30);
+    }
+    const ab = new AudioBuffer({ length: 48000 * 4, numberOfChannels: 2, sampleRate: 48000 });
+    for (let ch = 0; ch < 2; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin((2 * Math.PI * 440 * i) / 48000); }
+    await as.add(ab);
+    await output.finalize();
+    const u8 = new Uint8Array(output.target.buffer);
+    let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  });
+  return Buffer.from(b64, 'base64');
+}
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -156,6 +188,31 @@ test('upload a video to a form, it is stored in the private store and plays back
   await expect(page.locator('.viewer video')).toHaveAttribute('src', /^blob:/);
 });
 
+test('a heavy 1080p video is made smaller (720p mp4) on the device before it is uploaded', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const store = await fakeGitHub(page);
+  await connect(page);
+  await openPart(page, /My form/);
+  const clip = await heavyClip(page);
+  expect(clip.length).toBeGreaterThan(3_000_000);
+  const file = info.outputPath('big run.mp4');
+  writeFileSync(file, clip);
+  await page.locator('input[type=file]').setInputFiles(file);
+  await page.getByRole('button', { name: 'Save video' }).click();
+  await expect(page.getByRole('heading', { name: 'Save this video' })).toHaveCount(0, { timeout: 90_000 });
+  const parts = [...store.files.entries()].filter(([k]) => !['video/v1/0', 'video/v1/1', 'video/vr/0'].includes(k));
+  const sent = Buffer.concat(parts.map(([, b]) => b));
+  expect(sent.length).toBeLessThan(clip.length / 3);
+  expect(sent.subarray(4, 8).toString()).toBe('ftyp');
+  await expect.poll(() => store.text, { timeout: 8000 }).toMatch(/"title": ?"big run"/);
+  await page.getByRole('button', { name: /big run/ }).click();
+  const dims = await page.locator('.viewer video').evaluate(async (v: HTMLVideoElement) => {
+    if (v.readyState < 1) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
+    return [v.videoWidth, v.videoHeight, Math.round(v.duration)];
+  });
+  expect(dims).toEqual([1280, 720, 4]);
+});
+
 test('an older recording in two pieces plays, and can be deleted', async ({ page }) => {
   const store = await fakeGitHub(page);
   await connect(page);
@@ -205,4 +262,32 @@ test('videos added to a form without sections are listed one under the other, in
   expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1); // below, not beside
   expect(Math.abs(a!.x - b!.x)).toBeLessThan(2);
   await expect.poll(() => JSON.parse(store.text).videos.filter((v: any) => v.kind === 'reference' && v.title.includes('part')).map((v: any) => v.order).sort(), { timeout: 8000 }).toEqual([1, 2]);
+});
+
+// Local-only check with a real phone video: CLIP=/path/to/file.mov npx playwright test -g "real phone clip"
+test('real phone clip is made smaller before upload (local only)', async ({ page }) => {
+  test.skip(!process.env.CLIP, 'set CLIP to a real video file');
+  test.setTimeout(600_000);
+  const store = await fakeGitHub(page);
+  await connect(page);
+  await openPart(page, /My form/);
+  await page.locator('input[type=file]').setInputFiles(process.env.CLIP!);
+  const t0 = Date.now();
+  await page.getByRole('button', { name: 'Save video' }).click();
+  await expect(page.getByRole('heading', { name: 'Save this video' })).toHaveCount(0, { timeout: 580_000 });
+  const parts = [...store.files.entries()].filter(([k]) => !['video/v1/0', 'video/v1/1', 'video/vr/0'].includes(k));
+  const sent = Buffer.concat(parts.map(([, b]) => b));
+  const orig = readFileSync(process.env.CLIP!).length;
+  console.log(`REAL CLIP: ${orig} -> ${sent.length} bytes in ${Math.round((Date.now() - t0) / 1000)} s`);
+  expect(sent.length === orig || sent.length < orig / 2).toBe(true);
+  if (sent.length >= orig) return console.log('REAL CLIP kept as it is (this browser cannot convert it) — picture and sound intact');
+  await expect.poll(() => JSON.parse(store.text).videos.some((v: any) => v.size === sent.length), { timeout: 8000 }).toBe(true);
+  const rec = JSON.parse(store.text).videos.find((v: any) => v.size === sent.length);
+  await page.getByRole('button', { name: new RegExp(rec.title) }).click();
+  const dims = await page.locator('.viewer video').evaluate(async (v: HTMLVideoElement) => {
+    if (v.readyState < 1) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
+    return [v.videoWidth, v.videoHeight, Math.round(v.duration)];
+  });
+  console.log('REAL CLIP plays as', dims);
+  expect(Math.min(dims[0], dims[1])).toBeLessThanOrEqual(720);
 });

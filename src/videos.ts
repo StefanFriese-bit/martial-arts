@@ -1,6 +1,6 @@
 // My own form videos: uploaded to the private store in pieces, then the record is saved (so a record
 // never points at a video that is not fully there). Played back by fetching the pieces with the key.
-import { MAX_VIDEO_BYTES, PART_BYTES, niceBytes, uid, videoPartPath, type Video } from './model';
+import { MAX_VIDEO_BYTES, shrunkBytes, PART_BYTES, niceBytes, niceSeconds, uid, videoPartPath, type Video } from './model';
 import { blobToB64, deleteBinary, readBinary, writeBinary, SyncError } from './sync/github';
 import { getConn, put, remove } from './store';
 
@@ -23,8 +23,18 @@ export function probeSeconds(b: Blob): Promise<number | undefined> {
   });
 }
 
+/** The most a file may be BEFORE it is made smaller on the device (a long 4K clip). */
+export const MAX_INPUT_BYTES = 4 * 1024 * 1024 * 1024;
+export function checkInput(b: Blob, seconds?: number): string | null {
+  if (b.size === 0) return 'This video is empty.';
+  if (seconds && b.size > MAX_VIDEO_BYTES && shrunkBytes(seconds) > 0.95 * MAX_VIDEO_BYTES) return `This video is ${niceSeconds(seconds)} long — even made smaller it would be over ${niceBytes(MAX_VIDEO_BYTES)}, the most one video can be. About 25 minutes fits: trim it in Photos, or split it in two.`;
+  if (b.size > MAX_INPUT_BYTES) return `This video is ${niceBytes(b.size)} — too big to handle on this device. Trim it in Photos first.`;
+  return null;
+}
+
+/** The most the store takes, checked on the file that is actually uploaded (after making it smaller). */
 export function checkSize(b: Blob): string | null {
-  if (b.size > MAX_VIDEO_BYTES) return `This video is ${niceBytes(b.size)} — the most the store takes is ${niceBytes(MAX_VIDEO_BYTES)}. Record a shorter piece, or trim it in Photos first.`;
+  if (b.size > MAX_VIDEO_BYTES) return `This video is ${niceBytes(b.size)} — the most the store takes is ${niceBytes(MAX_VIDEO_BYTES)}. Record a shorter piece (about 25 minutes fits), or trim it in Photos first.`;
   if (b.size === 0) return 'This video is empty.';
   return null;
 }

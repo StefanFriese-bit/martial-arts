@@ -111,3 +111,20 @@ describe('reference video order', () => {
     expect(formVideos(c, 'f2', 'reference').at(-1)!.title).toBe('Zz later upload');
   });
 });
+
+import { shrinkSize, shrunkBytes, worthShrinking } from '../src/shrink';
+describe('making videos smaller', () => {
+  it('shorter side becomes 720, sides even, never enlarged', () => {
+    expect(shrinkSize(1920, 1080)).toEqual({ width: 1280, height: 720 });
+    expect(shrinkSize(1080, 1920)).toEqual({ width: 720, height: 1280 });
+    expect(shrinkSize(3840, 2160)).toEqual({ width: 1280, height: 720 });
+    expect(shrinkSize(640, 360)).toEqual({ width: 640, height: 360 });
+    expect(shrinkSize(1442, 1080).width % 2).toBe(0);
+  });
+  it('only shrinks when clearly worth it', () => {
+    expect(shrunkBytes(60)).toBe(11_970_000);
+    expect(worthShrinking(85_000_000, 60)).toBe(true); // iPhone minute
+    expect(worthShrinking(12_000_000, 60)).toBe(false); // already small
+    expect(worthShrinking(1000, undefined)).toBe(false);
+  });
+});

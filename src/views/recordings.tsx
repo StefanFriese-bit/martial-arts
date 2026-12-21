@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { byOrder, formVideos, live, niceBytes, niceSeconds, type Video } from '../model';
 import { getConn, useContent } from '../store';
-import { checkSize, deleteVideo, loadVideo, probeSeconds, recorderMime, RECORD_BITS, today, uploadVideo } from '../videos';
+import { checkInput, checkSize, deleteVideo, loadVideo, probeSeconds, recorderMime, RECORD_BITS, today, uploadVideo } from '../videos';
 
 export function niceDate(d: string) {
   const [y, m, day] = d.split('-').map(Number);
@@ -167,17 +167,35 @@ export function SaveSheet({ formId, formName, pending, onClose, kind = 'mine', s
   const [date, setDate] = useState(today());
   const [note, setNote] = useState('');
   const [prog, setProg] = useState<[number, number] | null>(null);
-  const [err, setErr] = useState(checkSize(pending.blob) || '');
+  const [err, setErr] = useState(checkInput(pending.blob, pending.seconds) || '');
+  const [shrinking, setShrinking] = useState<number | null>(null);
+  const [made, setMade] = useState<{ blob: Blob; seconds?: number; info: string } | null>(null);
   const [url] = useState(() => URL.createObjectURL(pending.blob));
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  const busy = !!prog && prog[0] < prog[1] && !err;
+  const busy = shrinking !== null || (!!prog && prog[0] < prog[1] && !err);
   const save = async () => {
     setErr('');
     try {
+      // 1. Make it smaller on this device (once — a retried upload reuses the smaller copy).
+      let ready = made;
+      if (!ready) {
+        setShrinking(0);
+        const { shrinkVideo } = await import('../shrink'); // loaded only when a video is saved
+        const r = await shrinkVideo(pending.blob, (p) => setShrinking(p));
+        setShrinking(null);
+        ready = 'blob' in r
+          ? { blob: r.blob, seconds: pending.seconds ?? r.seconds, info: `Made smaller: ${niceBytes(pending.blob.size)} → ${niceBytes(r.blob.size)}` }
+          : { blob: pending.blob, seconds: pending.seconds, info: `Kept as it is (${r.skipped})` };
+        setMade(ready);
+      }
+      const tooBig = checkSize(ready.blob);
+      if (tooBig) throw new Error(ready.blob === pending.blob ? `${tooBig} It could not be made smaller on this device (${ready.info.replace(/^Kept as it is \(|\)$/g, '')}).` : tooBig);
+      // 2. Upload.
       const order = 1 + Math.max(0, ...formVideos(c, formId, 'reference').filter((v) => (v.sectionId || '') === (sectionId || '')).map((v) => v.order ?? 0));
-      await uploadVideo(pending.blob, { formId, title: title.trim() || `${formName} run`, date, note: note.trim(), seconds: pending.seconds, kind, sectionId: sectionId || undefined, order }, (d, t) => setProg([d, t]));
+      await uploadVideo(ready.blob, { formId, title: title.trim() || `${formName} run`, date, note: note.trim(), seconds: ready.seconds, kind, sectionId: sectionId || undefined, order }, (d, t) => setProg([d, t]));
       onClose();
     } catch (e: any) {
+      setShrinking(null);
       setErr(e?.message || 'The upload did not finish — check the connection and try again.');
       setProg(null);
     }
@@ -189,8 +207,9 @@ export function SaveSheet({ formId, formName, pending, onClose, kind = 'mine', s
         <video class="preview" src={url} controls playsInline />
         <p class="muted small">
           {niceBytes(pending.blob.size)}
-          {pending.seconds ? ` · ${niceSeconds(pending.seconds)}` : ''} — kept in your private store.
+          {pending.seconds ? ` · ${niceSeconds(pending.seconds)}` : ''} — made smaller on this device (720p), then kept in your private store.
         </p>
+        {made && <p class="muted small shrunk">{made.info}</p>}
         <label class="field">
           <span>Title</span>
           <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
@@ -214,6 +233,12 @@ export function SaveSheet({ formId, formName, pending, onClose, kind = 'mine', s
           <span>Note (optional)</span>
           <textarea rows={2} value={note} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} />
         </label>
+        {shrinking !== null && (
+          <div class="progress" aria-label="Making it smaller">
+            <i style={{ width: `${100 * shrinking}%` }} />
+            <span class="small">Making it smaller… {Math.round(100 * shrinking)}% — keep this page open</span>
+          </div>
+        )}
         {prog && (
           <div class="progress" aria-label="Upload progress">
             <i style={{ width: `${(100 * prog[0]) / prog[1]}%` }} />
@@ -228,7 +253,7 @@ export function SaveSheet({ formId, formName, pending, onClose, kind = 'mine', s
             Discard
           </button>
           <span class="grow" />
-          <button class="btn primary" disabled={busy || !!checkSize(pending.blob)} onClick={() => void save()}>
+          <button class="btn primary" disabled={busy || !!checkInput(pending.blob, pending.seconds)} onClick={() => void save()}>
             Save video
           </button>
         </div>

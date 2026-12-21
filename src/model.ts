@@ -60,6 +60,16 @@ export interface Video extends Rec {
 export type VideoKind = 'mine' | 'reference';
 export const PART_BYTES = 20 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
+
+/** Videos are made smaller on the device before upload (src/shrink.ts): 720p, 1.5 Mbit/s, 30 fps, AAC 96k. */
+export const SHRINK_SIDE = 720;
+export const SHRINK_VIDEO_BITS = 1_500_000;
+export const SHRINK_AUDIO_BITS = 96_000;
+export const SHRINK_FPS = 30;
+/** Bytes a video of this length becomes after shrinking (container overhead not counted). */
+export function shrunkBytes(seconds: number): number {
+  return ((SHRINK_VIDEO_BITS + SHRINK_AUDIO_BITS) / 8) * seconds;
+}
 export const videoPartPath = (id: string, i: number) => `video/${id}/${i}`;
 export interface Content {
   v: 1;
