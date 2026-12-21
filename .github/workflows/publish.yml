@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest # real Apple video encoders, like the iPhone (Linux test browsers have no H.264/AAC); free for a public repo
     timeout-minutes: 25 # a stuck step must not hold the next publish for hours
     steps:
       - uses: actions/checkout@v7
